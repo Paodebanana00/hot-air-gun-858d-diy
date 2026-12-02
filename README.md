@@ -15,7 +15,7 @@ Antes de começar, garanta que você tem as seguintes ferramentas instaladas no 
 ### 1. Clonar o Repositório
 Não esqueça de puxar os submódulos do ChibiOS junto com o projeto:
 ```bash
-git clone --recursive https://github.com
+git clone --recursive https://github.com/Paodebanana00/hot-air-gun-858d-diy
 cd hot-air-gun-858d-diy
 ```
 
