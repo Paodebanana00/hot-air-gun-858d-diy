@@ -515,14 +515,7 @@ void station_control_process(
         return;
     }
 
-    /*
-     * O resfriamento forcado so e aplicado quando
-     * o interruptor estiver desligado.
-     *
-     * Com o interruptor ligado, a resistencia fica
-     * sob controle do PID, independentemente de estar
-     * acima ou abaixo da temperatura de resfriamento.
-     */
+
     if (!interruptor_ligado) {
         commands->triac_power_command = 0U;
 
