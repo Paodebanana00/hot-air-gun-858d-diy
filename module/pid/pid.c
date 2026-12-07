@@ -20,12 +20,6 @@
 /* Filtro da derivada: constante de tempo em segundos. */
 #define PID_DERIVATIVE_FILTER_TAU    0.8f
 
-/*
- * Anti-windup por back-calculation.
- *
- * Constante de rastreamento:
- * Kaw = 1 / Tt
- */
 #define PID_TRACKING_TIME            2.0f
 
 /* Limite para eliminar comandos residuais. */
@@ -244,9 +238,6 @@ int pid_compute(
      * b) Correção da diferença entre saída real
      *    e saída solicitada antes da saturação.
      *
-     * Diferentemente da implementação anterior,
-     * a integral também diminui quando a temperatura
-     * ultrapassa o setpoint.
      */
 
     const float kaw =
@@ -265,9 +256,6 @@ int pid_compute(
 
     /*
      * 7. LIMITAÇÃO DA INTEGRAL
-     *
-     * Como temos somente aquecimento,
-     * a integral não precisa ser negativa.
      */
 
     pid->i_term = limitar(

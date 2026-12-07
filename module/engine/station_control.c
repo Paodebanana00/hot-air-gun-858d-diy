@@ -129,10 +129,7 @@ static bool temperatura_resfriada(const core0_state_t *hardware)
            hardware->temperature_centi <= TEMP_RESFRIADO_CENTI;
 }
 
-/*
- * Inicializa o PID na primeira chamada.
- * Nas chamadas seguintes, reinicia o estado interno.
- */
+
 static void zerar_pid(void)
 {
     if (!pid_inicializado) {
@@ -269,7 +266,6 @@ void station_control_process(
         zerar_pid();
     }
 
-    /* Saidas iniciais */
     commands->triac_power_command = 0U;
     commands->fan_pwm_command = FAN_PWM_OFF;
     commands->shutdown_requested = false;
