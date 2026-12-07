@@ -15,8 +15,6 @@
 /* ========================================================================== */
 /* VARIÁVEIS GLOBAIS DE ESTADO                                               */
 /* ========================================================================== */
-/* O termo 'extern' permite que você use essas variáveis em outros arquivos   */
-/* do seu código (como no seu main.c ou no controle do PID).                 */
 extern volatile bool estado_sistema_1;
 extern volatile bool estado_sistema_2;
 
