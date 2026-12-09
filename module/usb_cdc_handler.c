@@ -1,4 +1,3 @@
-
 #include "ch.h"
 #include "hal.h"
 #include "string.h"
@@ -12,6 +11,7 @@
 #include "module/bootloader/bootloader.h"
 
 #define JSMN_STATIC
+#define JSMN_STRICT
 #include "module/json/jsmn.h"
 
 /* =====================================================
@@ -44,10 +44,16 @@ static bool rx_discarding = false;
  * Mantidos os nomes e tipos da API existente.
  * ===================================================== */
 
-volatile bool remote_control_active = false;
+volatile uint32_t remote_setpoint_control_active = 0U;
+volatile uint32_t remote_fan_control_active = 0U;
 volatile int32_t remote_setpoint = 0;
-volatile uint32_t remote_fan_speed = 0;
-volatile bool remote_stop_requested = false;
+volatile uint32_t remote_fan_speed = 0U;
+volatile uint32_t remote_stop_sequence = 0U;
+
+static inline void remote_memory_barrier(void)
+{
+    __asm volatile("dmb" ::: "memory");
+}
 
 typedef enum {
     CMD_DESCONHECIDO = 0,
@@ -177,6 +183,27 @@ static bool json_get_int(
         return false;
     }
 
+    int pos = 0;
+
+    if (json[tok->start] == '-') {
+        pos++;
+
+        if (pos >= len) {
+            return false;
+        }
+    }
+
+    if (json[tok->start + pos] == '0' && pos + 1 < len) {
+        return false;
+    }
+
+    for (int i = pos; i < len; i++) {
+        if (json[tok->start + i] < '0' ||
+            json[tok->start + i] > '9') {
+            return false;
+        }
+    }
+
     memcpy(
         buf,
         json + tok->start,
@@ -248,12 +275,10 @@ static void cmd_setpoint(int valor)
         return;
     }
 
-    chSysLock();
-
     remote_setpoint = (int32_t)valor;
-    remote_control_active = true;
-
-    chSysUnlock();
+    remote_memory_barrier();
+    remote_setpoint_control_active = 1U;
+    remote_memory_barrier();
 }
 
 static void cmd_fan_speed(int valor)
@@ -263,12 +288,10 @@ static void cmd_fan_speed(int valor)
         return;
     }
 
-    chSysLock();
-
     remote_fan_speed = (uint32_t)valor;
-    remote_control_active = true;
-
-    chSysUnlock();
+    remote_memory_barrier();
+    remote_fan_control_active = 1U;
+    remote_memory_barrier();
 }
 
 static void cmd_heater(int valor)
@@ -277,31 +300,28 @@ static void cmd_heater(int valor)
         return;
     }
 
-    chSysLock();
-
     if (valor == 0) {
         remote_setpoint = 0;
-        remote_control_active = true;
+        remote_memory_barrier();
+        remote_setpoint_control_active = 1U;
+        remote_memory_barrier();
     }
 
     /*
      * heater=1 é aceito, mas não altera o setpoint.
      * Isso preserva a semântica do código original.
      */
-
-    chSysUnlock();
 }
 
 static void cmd_stop(void)
 {
-    chSysLock();
-
     remote_setpoint = 0;
     remote_fan_speed = FAN_SPEED_MAX;
-    remote_control_active = false;
-    remote_stop_requested = true;
-
-    chSysUnlock();
+    remote_setpoint_control_active = 0U;
+    remote_fan_control_active = 0U;
+    remote_memory_barrier();
+    remote_stop_sequence++;
+    remote_memory_barrier();
 }
 
 static void cmd_reboot(void)
@@ -390,7 +410,24 @@ static void processar_pacote_json(
      * não executa nenhum comando.
      */
     if (r < 1 ||
-        tokens[0].type != JSMN_OBJECT) {
+        tokens[0].type != JSMN_OBJECT ||
+        parser.pos != len) {
+        return;
+    }
+
+    size_t last_non_space = len;
+
+    while (last_non_space > 0U &&
+           (json_str[last_non_space - 1U] == ' ' ||
+            json_str[last_non_space - 1U] == '\t' ||
+            json_str[last_non_space - 1U] == '\r' ||
+            json_str[last_non_space - 1U] == '\n')) {
+        last_non_space--;
+    }
+
+    if (tokens[0].start < 0 ||
+        tokens[0].end < 0 ||
+        (size_t)tokens[0].end != last_non_space) {
         return;
     }
 
@@ -479,6 +516,12 @@ static void processar_byte(char c)
         return;
     }
 
+    if (c == '\0' || ((uint8_t)c < 0x20U && c != '\t')) {
+        resetar_receptor();
+        rx_discarding = true;
+        return;
+    }
+
     if (rx_index < JSON_MAX_LEN - 1U) {
         rx_buffer[rx_index++] = c;
         return;
@@ -492,7 +535,7 @@ static void processar_byte(char c)
     rx_discarding = true;
 }
 
-static THD_WORKING_AREA(waUsbCdcThread, 768);
+static THD_WORKING_AREA(waUsbCdcThread, 1536);
 
 static THD_FUNCTION(UsbCdcThread, arg)
 {

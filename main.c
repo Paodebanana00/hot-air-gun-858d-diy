@@ -81,7 +81,7 @@ static THD_FUNCTION(TelemetryThread, arg)
                      (unsigned int)d.thermocouple_raw,
                      (unsigned int)d.thermocouple_status,
                      (unsigned int)d.fan_pot_raw,
-                     (int)d.temperature_setpoint,
+                     (int)d.active_temperature_setpoint,
                      (unsigned int)d.button_state_1,
                      (unsigned int)d.button_state_2,
                      (unsigned int)d.hardware_faults,
@@ -191,6 +191,10 @@ int main(void)
          * nova publicação válida de comandos.
          */
         if (core1_read_commands(&commands)) {
+
+            hw_state.active_temperature_setpoint =
+                commands.target_temperature_centi / 100;
+                
             uint32_t power =
                 commands.triac_power_command;
 

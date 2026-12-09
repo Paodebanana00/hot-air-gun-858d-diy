@@ -1,3 +1,4 @@
+
 #include "ch.h"
 #include "hal.h"
 
@@ -35,10 +36,8 @@ static THD_FUNCTION(EngineThread, arg)
 
         if (core0_read_state(&hardware)) {
 
+            /* Calcula o controle sem sobrescrever o setpoint. */
             station_control_process(&hardware, &commands);
-
-            commands.target_temperature_centi =
-                hardware.temperature_setpoint * 100;
 
             commands.sequence++;
 
@@ -76,6 +75,10 @@ static THD_FUNCTION(DiagnosticThread, arg)
 
             diagnostic.fan_pot_raw = hardware.fan_pot_raw;
             diagnostic.temperature_setpoint = hardware.temperature_setpoint;
+
+            /* Setpoint efetivamente utilizado pelo controle. */
+            diagnostic.active_temperature_setpoint =
+                hardware.active_temperature_setpoint;
 
             diagnostic.button_state_1 = hardware.button_state_1;
             diagnostic.button_state_2 = hardware.button_state_2;

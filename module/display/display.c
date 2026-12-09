@@ -57,7 +57,7 @@ void display_update(const core0_state_t *state)
             line2,
             sizeof(line2),
             "SET:%3ld FAN:%2lu%%  ",
-            (long)state->temperature_setpoint,
+            (long)state->active_temperature_setpoint,
             (unsigned long)fan
         );
     }

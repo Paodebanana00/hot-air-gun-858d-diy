@@ -13,6 +13,8 @@
 #define FAN_PWM_OFF                     0U
 #define FAN_PWM_MAX                     4095U
 #define FAN_PWM_MIN_AQUECIMENTO         1200U
+#define REMOTE_SETPOINT_RELEASE_DELTA_C  50
+#define REMOTE_FAN_RELEASE_DELTA         100U
 
 /* Temperaturas configuraveis em graus Celsius */
 #define TEMP_RESFRIADO_C                60
@@ -62,10 +64,23 @@ static bool amostra_expirada = false;
 static int ultima_saida_pid = 0;
 
 /* Controle remoto */
-extern volatile bool remote_control_active;
+extern volatile uint32_t remote_setpoint_control_active;
+extern volatile uint32_t remote_fan_control_active;
 extern volatile int32_t remote_setpoint;
 extern volatile uint32_t remote_fan_speed;
-extern volatile bool remote_stop_requested;
+extern volatile uint32_t remote_stop_sequence;
+
+static uint32_t ultima_remote_stop_sequence = 0U;
+
+static inline void remote_memory_barrier(void)
+{
+    __asm volatile("dmb" ::: "memory");
+}
+
+static bool remote_setpoint_tracking = false;
+static bool remote_fan_tracking = false;
+static int32_t setpoint_pot_baseline = 0;
+static uint32_t fan_pot_baseline = 0U;
 
 /* =========================================================
  * FUNCOES AUXILIARES
@@ -249,6 +264,57 @@ static void definir_saidas_seguras(core1_commands_t *commands)
     commands->shutdown_requested = false;
 }
 
+static void atualizar_controle_local(const core0_state_t *hardware)
+{
+    remote_memory_barrier();
+    bool setpoint_remoto = (remote_setpoint_control_active != 0U);
+
+    if (setpoint_remoto) {
+        if (!remote_setpoint_tracking) {
+            setpoint_pot_baseline = hardware->temperature_setpoint;
+            remote_setpoint_tracking = true;
+        } else {
+            int32_t diferenca =
+                (int32_t)hardware->temperature_setpoint - setpoint_pot_baseline;
+
+            if (diferenca < 0) {
+                diferenca = -diferenca;
+            }
+
+            if (diferenca >= REMOTE_SETPOINT_RELEASE_DELTA_C) {
+                remote_setpoint_control_active = 0U;
+                remote_memory_barrier();
+                remote_setpoint_tracking = false;
+            }
+        }
+    } else {
+        remote_setpoint_tracking = false;
+    }
+
+    remote_memory_barrier();
+    bool fan_remoto = (remote_fan_control_active != 0U);
+
+    if (fan_remoto) {
+        if (!remote_fan_tracking) {
+            fan_pot_baseline = hardware->fan_pot_raw;
+            remote_fan_tracking = true;
+        } else {
+            uint32_t diferenca =
+                (hardware->fan_pot_raw >= fan_pot_baseline)
+                ? (hardware->fan_pot_raw - fan_pot_baseline)
+                : (fan_pot_baseline - hardware->fan_pot_raw);
+
+            if (diferenca >= REMOTE_FAN_RELEASE_DELTA) {
+                remote_fan_control_active = 0U;
+                remote_memory_barrier();
+                remote_fan_tracking = false;
+            }
+        }
+    } else {
+        remote_fan_tracking = false;
+    }
+}
+
 /* =========================================================
  * CONTROLE PRINCIPAL
  * ========================================================= */
@@ -286,11 +352,19 @@ void station_control_process(
      * 1. PARADA REMOTA
      * ===================================================== */
 
-    if (remote_stop_requested) {
-        remote_stop_requested = false;
-        remote_control_active = false;
+    remote_memory_barrier();
+    uint32_t stop_sequence = remote_stop_sequence;
+    remote_memory_barrier();
+
+    if (stop_sequence != ultima_remote_stop_sequence) {
+        ultima_remote_stop_sequence = stop_sequence;
+        remote_setpoint_control_active = 0U;
+        remote_fan_control_active = 0U;
         remote_setpoint = 0;
         remote_fan_speed = FAN_PWM_MAX;
+        remote_memory_barrier();
+        remote_setpoint_tracking = false;
+        remote_fan_tracking = false;
 
         parada_remota_em_andamento = true;
         desligamento_remoto_concluido = false;
@@ -358,12 +432,26 @@ void station_control_process(
      * 3. SELECAO DOS COMANDOS LOCAL OU REMOTO
      * ===================================================== */
 
-    const int32_t setpoint_final = remote_control_active
-        ? limitar_setpoint(remote_setpoint)
+    atualizar_controle_local(hardware);
+
+    remote_memory_barrier();
+    const bool setpoint_remoto = (remote_setpoint_control_active != 0U);
+    const int32_t setpoint_remoto_valor = remote_setpoint;
+    const bool fan_remoto = (remote_fan_control_active != 0U);
+    const uint32_t fan_remoto_valor = remote_fan_speed;
+    remote_memory_barrier();
+
+    const int32_t setpoint_final = setpoint_remoto
+        ? limitar_setpoint(setpoint_remoto_valor)
         : limitar_setpoint(hardware->temperature_setpoint);
 
-    const uint32_t fan_final = remote_control_active
-        ? limitar_fan(remote_fan_speed)
+
+    /* Publica o alvo efetivo para o Core 0, LCD e telemetria. */
+    
+    commands->target_temperature_centi = setpoint_final * 100;
+
+    const uint32_t fan_final = fan_remoto
+        ? limitar_fan(fan_remoto_valor)
         : limitar_fan(hardware->fan_pot_raw);
 
     const float temperatura =

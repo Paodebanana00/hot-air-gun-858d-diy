@@ -19,6 +19,7 @@ typedef struct {
 
     uint32_t fan_pot_raw;
     int32_t temperature_setpoint;
+    int32_t active_temperature_setpoint;
 
     uint32_t button_state_1;
     uint32_t button_state_2;
@@ -52,6 +53,7 @@ typedef struct {
 
     uint32_t fan_pot_raw;
     int32_t temperature_setpoint;
+    int32_t active_temperature_setpoint;
 
     uint32_t button_state_1;
     uint32_t button_state_2;
