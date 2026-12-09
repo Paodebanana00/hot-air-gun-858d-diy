@@ -21,7 +21,7 @@
 #define JSON_MAX_LEN       256U
 #define MAX_TOKENS         32
 #define SETPOINT_MIN       0
-#define SETPOINT_MAX       100
+#define SETPOINT_MAX       500
 #define FAN_SPEED_MIN      0
 #define FAN_SPEED_MAX      4095
 
