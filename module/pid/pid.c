@@ -18,7 +18,7 @@
  */
 
 /* Filtro da derivada: constante de tempo em segundos. */
-#define PID_DERIVATIVE_FILTER_TAU    0.8f
+#define PID_DERIVATIVE_FILTER_TAU    0.15f
 
 #define PID_TRACKING_TIME            2.0f
 

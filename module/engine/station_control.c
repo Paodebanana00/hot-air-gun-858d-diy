@@ -17,7 +17,8 @@
 #define REMOTE_FAN_RELEASE_DELTA         100U
 
 /* Temperaturas configuraveis em graus Celsius */
-#define TEMP_RESFRIADO_C                60
+#define TEMP_RESFRIADO_C                50
+#define TEMP_DIFERENCA_RELIGAR_CENTI    2500
 #define TEMP_SETPOINT_MIN_C              0
 #define TEMP_SETPOINT_MAX_C            500
 
@@ -29,9 +30,9 @@
 #define SETPOINT_MAX_C                  TEMP_SETPOINT_MAX_C
 
 /* Parametros do PID */
-#define PID_KP                          2.5f
-#define PID_KI                          0.15f
-#define PID_KD                          0.4f
+#define PID_KP                          1.2f
+#define PID_KI                          0.08f
+#define PID_KD                          1.5f
 
 #define PID_MAX_OUTPUT                  100.0f
 
@@ -53,6 +54,7 @@ static bool pid_inicializado = false;
 static bool desligamento_solicitado = false;
 static bool parada_remota_em_andamento = false;
 static bool desligamento_remoto_concluido = false;
+static bool soprador_resfriado = false;
 
 /* Controle PID */
 static uint32_t ultima_sequence_pid = 0U;
@@ -140,10 +142,25 @@ static bool sensor_seguro(const core0_state_t *hardware)
 
 static bool temperatura_resfriada(const core0_state_t *hardware)
 {
-    return sensor_seguro(hardware) &&
-           hardware->temperature_centi <= TEMP_RESFRIADO_CENTI;
-}
+    static bool ja_resfriou = false;
 
+    if (!sensor_seguro(hardware)) {
+        ja_resfriou = false;
+        return false;
+    }
+
+    if (ja_resfriou) {
+        if (hardware->temperature_centi >= (TEMP_RESFRIADO_CENTI + TEMP_DIFERENCA_RELIGAR_CENTI)) {
+            ja_resfriou = false;
+        }
+    } else {
+        if (hardware->temperature_centi <= TEMP_RESFRIADO_CENTI) {
+            ja_resfriou = true;
+        }
+    }
+
+    return ja_resfriou;
+}
 
 static void zerar_pid(void)
 {
